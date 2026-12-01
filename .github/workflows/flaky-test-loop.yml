@@ -53,13 +53,13 @@ env:
   # - BEFORE_REPO: the repository to take it from, e.g. 'apache/flink'. '' is the repository
   #   this workflow runs in (your fork).
   # - BEFORE_COUNT: the number of test runs. 0 skips it.
-  # FLINK-35315: apache/flink master, the parent of the fix commit
-  BEFORE_COMMIT: '560e439983bfb1c3928f165619c5cb10bcb330ca'
+  # FLINK-35315: current PR head (apache/flink#30168) before the new commit
+  BEFORE_COMMIT: 'e6a4964fa3aa6c848e722718a92a7148c4598d17'
   BEFORE_REPO: ''
   BEFORE_COUNT: 100
   # The code with the fix, the same way.
-  # FLINK-35315: candidate fix v2 (every modified pass sees the change, modifier stops before the last pass)
-  AFTER_COMMIT: '257fb1ac012b0f1411ec943410b5967215fd407d'
+  # FLINK-35315: new commit on the PR branch (test fails instead of hanging if the modifier fails)
+  AFTER_COMMIT: '2d5b3e82977aac6f89b2d76ae32756f940749f75'
   AFTER_REPO: ''
   AFTER_COUNT: 100
   # Surefire -Dtest syntax: 'Class#method', 'Class#m1+m2', 'ClassA,ClassB', 'Blob*Test'.
