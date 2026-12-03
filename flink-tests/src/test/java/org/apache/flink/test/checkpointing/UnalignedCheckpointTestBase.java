@@ -804,7 +804,7 @@ public abstract class UnalignedCheckpointTestBase extends TestLogger {
             // 12mb was sufficient to run the tests, so 32mb should put us above the recommended
             // amount of buffers
             // experiment knob (FLINK-41248 investigation): -Dexp.networkMb=16
-            final int networkMb = Integer.getInteger("exp.networkMb", 32);
+            final int networkMb = Integer.getInteger("exp.networkMb", 16);
             conf.set(TaskManagerOptions.NETWORK_MEMORY_MIN, MemorySize.ofMebiBytes(networkMb));
             conf.set(TaskManagerOptions.NETWORK_MEMORY_MAX, MemorySize.ofMebiBytes(networkMb));
             conf.set(RpcOptions.ASK_TIMEOUT_DURATION, Duration.ofMinutes(1));
