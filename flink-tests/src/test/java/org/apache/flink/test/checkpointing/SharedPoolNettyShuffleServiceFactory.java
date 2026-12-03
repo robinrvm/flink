@@ -60,6 +60,18 @@ public final class SharedPoolNettyShuffleServiceFactory
         bufferPool = null;
     }
 
+    static long nettyAllocatedBytes() {
+        final NettyBufferPool pool = bufferPool;
+        if (pool == null) {
+            return -1;
+        }
+        try {
+            return pool.getNumberOfAllocatedBytes().orElse(-2L);
+        } catch (Exception e) {
+            return -3;
+        }
+    }
+
     @Override
     public ShuffleMaster<NettyShuffleDescriptor> createShuffleMaster(
             ShuffleMasterContext shuffleMasterContext) {

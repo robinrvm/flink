@@ -140,12 +140,16 @@ public abstract class UnalignedCheckpointTestBase extends TestLogger {
         // If a single buffer pool is shared between all tms we should have tms * slots_per_tm
         // This should be the maximum across all tests run
         SharedPoolNettyShuffleServiceFactory.resetBufferPool(60);
+        DirectMemoryProbe.start();
+        DirectMemoryProbe.event("beforeAll");
     }
 
     @AfterClass
     public static void afterAll() {
+        DirectMemoryProbe.event("afterAll");
         // safety precaution, make sure the buffer pool can be cleared by th GC
         SharedPoolNettyShuffleServiceFactory.clearBufferPool();
+        DirectMemoryProbe.stop();
     }
 
     @Nullable
@@ -174,7 +178,12 @@ public abstract class UnalignedCheckpointTestBase extends TestLogger {
                                 .setNumberTaskManagers(numberTaskmanagers)
                                 .setNumberSlotsPerTaskManager(slotsPerTM)
                                 .build());
+        final String probeCase =
+                name.getMethodName()
+                        + (settings.restoreCheckpoint != null ? " [restore]" : " [first]");
+        DirectMemoryProbe.event(probeCase + " cluster-start TMs=" + numberTaskmanagers);
         miniCluster.before();
+        DirectMemoryProbe.event(probeCase + " cluster-up");
         final StreamExecutionEnvironment env =
                 StreamExecutionEnvironment.getExecutionEnvironment(conf);
         settings.configure(env);
@@ -199,6 +208,12 @@ public abstract class UnalignedCheckpointTestBase extends TestLogger {
             }
         } finally {
             miniCluster.after();
+            DirectMemoryProbe.event(probeCase + " cluster-closed");
+            // experiment knob (FLINK-41248 investigation): -Dexp.gcAfterCluster=true
+            if (Boolean.getBoolean("exp.gcAfterCluster")) {
+                System.gc();
+                DirectMemoryProbe.event(probeCase + " after-gc");
+            }
         }
         if (settings.generateCheckpoint) {
             return TestUtils.getMostRecentCompletedCheckpoint(checkpointDir);
@@ -788,8 +803,10 @@ public abstract class UnalignedCheckpointTestBase extends TestLogger {
             // large number of task managers (25)
             // 12mb was sufficient to run the tests, so 32mb should put us above the recommended
             // amount of buffers
-            conf.set(TaskManagerOptions.NETWORK_MEMORY_MIN, MemorySize.ofMebiBytes(32));
-            conf.set(TaskManagerOptions.NETWORK_MEMORY_MAX, MemorySize.ofMebiBytes(32));
+            // experiment knob (FLINK-41248 investigation): -Dexp.networkMb=16
+            final int networkMb = Integer.getInteger("exp.networkMb", 32);
+            conf.set(TaskManagerOptions.NETWORK_MEMORY_MIN, MemorySize.ofMebiBytes(networkMb));
+            conf.set(TaskManagerOptions.NETWORK_MEMORY_MAX, MemorySize.ofMebiBytes(networkMb));
             conf.set(RpcOptions.ASK_TIMEOUT_DURATION, Duration.ofMinutes(1));
             return conf;
         }
