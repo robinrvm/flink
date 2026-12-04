@@ -13,9 +13,11 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-# FLINK-41248 (release-1.20, nightly commit 1263b16bc6d): BEFORE (skipped in this run) is the
-# test as it is plus the DirectMemoryProbe sampler, AFTER lowers the network memory per task
-# manager from 32 MiB to 16 MiB, on all machines. Changes to the generic loop: the surefire execution is configurable (this test
+# FLINK-41248 (release-1.20, nightly commit 1263b16bc6d): BEFORE is the test as it is plus the
+# DirectMemoryProbe sampler, AFTER lowers the network memory per task manager from 32 MiB to
+# 16 MiB. Both run with -XX:+DisableExplicitGC (verification only, not part of the fix): it turns
+# off the JDK's emergency System.gc() for direct memory, so a run that reaches the limit fails
+# instead of being rescued. Changes to the generic loop: the surefire execution is configurable (this test
 # must run in "integration-tests", -Xmx1536m, as in the nightly), runner image, container image
 # and checkout version are those of the release-1.20 nightly, every run keeps its probe samples
 # and GC log, Flink logs are kept for failed runs, and the artifacts are uploaded for every machine.
@@ -63,18 +65,18 @@ env:
   # FLINK-41248: test unchanged (32 MiB network memory) + DirectMemoryProbe
   BEFORE_COMMIT: '6de99b4f729c3f5aa67a837946afbfa73052802f'
   BEFORE_REPO: ''
-  BEFORE_COUNT: 0
+  BEFORE_COUNT: 30
   # The code with the fix, the same way.
   # FLINK-41248: same, with 16 MiB network memory per task manager
   AFTER_COMMIT: 'a66f1866a4306283bb14547f488301814fcf9d66'
   AFTER_REPO: ''
-  AFTER_COUNT: 100
+  AFTER_COUNT: 50
   # Surefire -Dtest syntax: 'Class#method', 'Class#m1+m2', 'ClassA,ClassB', 'Blob*Test'.
   TEST: 'UnalignedCheckpointRescaleITCase'
   # The Maven module that contains the tests.
   MODULE: 'flink-tests'
   # The most machines per commit.
-  SHARDS: 20
+  SHARDS: 10
   # The surefire execution that runs TEST: 'default-test' (unit tests, -Xmx768m) or
   # 'integration-tests' (ITCases, -Xmx1536m). FLINK-41248: the nightly runs this ITCase in
   # 'integration-tests'.
@@ -247,7 +249,7 @@ jobs:
             common="-Dfast -Pskip-webui-build -Dlog.dir=$run_dir/flink-logs $log4j"
             exit_code=0
             timeout --kill-after=1m "${RUN_TIMEOUT_MINUTES}m" \
-              runuser -u flink -- env JAVA_TOOL_OPTIONS="-XX:+HeapDumpOnOutOfMemoryError -Xlog:gc*:file=$run_dir/gc-%p.log:uptime,level,tags" IS_CI=true \
+              runuser -u flink -- env JAVA_TOOL_OPTIONS="-XX:+DisableExplicitGC -XX:+HeapDumpOnOutOfMemoryError -Xlog:gc*:file=$run_dir/gc-%p.log:uptime,level,tags" IS_CI=true \
                 bash -c "source ./tools/ci/maven-utils.sh && run_mvn $common $test_opts \$PROFILE -pl \$MODULE $goals" \
               || exit_code=$?
             case $exit_code in
