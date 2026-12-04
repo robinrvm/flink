@@ -15,7 +15,7 @@
 
 # FLINK-41248 (release-1.20, nightly commit 1263b16bc6d): BEFORE (skipped in this run) is the
 # test as it is plus the DirectMemoryProbe sampler, AFTER lowers the network memory per task
-# manager from 32 MiB to 12 MiB, on all machines. Changes to the generic loop: the surefire execution is configurable (this test
+# manager from 32 MiB to 16 MiB, on all machines. Changes to the generic loop: the surefire execution is configurable (this test
 # must run in "integration-tests", -Xmx1536m, as in the nightly), runner image, container image
 # and checkout version are those of the release-1.20 nightly, every run keeps its probe samples
 # and GC log, Flink logs are kept for failed runs, and the artifacts are uploaded for every machine.
@@ -65,8 +65,8 @@ env:
   BEFORE_REPO: ''
   BEFORE_COUNT: 0
   # The code with the fix, the same way.
-  # FLINK-41248: same, with 12 MiB network memory per task manager
-  AFTER_COMMIT: '1092fa522aed5f474a8067d2225974a688805af5'
+  # FLINK-41248: same, with 16 MiB network memory per task manager
+  AFTER_COMMIT: 'a66f1866a4306283bb14547f488301814fcf9d66'
   AFTER_REPO: ''
   AFTER_COUNT: 100
   # Surefire -Dtest syntax: 'Class#method', 'Class#m1+m2', 'ClassA,ClassB', 'Blob*Test'.
