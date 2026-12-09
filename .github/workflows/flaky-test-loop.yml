@@ -15,8 +15,9 @@
 
 # FLINK-41248 (release-1.20, nightly commit 1263b16bc6d): BEFORE (skipped in this run) is the
 # test as it is plus the DirectMemoryProbe sampler, AFTER lowers the network memory per task
-# manager from 32 MiB to 16 MiB, on all machines, and runs
-# with -Dexp.gcAfterCluster=true: the test calls System.gc() after each MiniCluster is closed. Changes to the generic loop: the surefire execution is configurable (this test
+# manager stays at 32 MiB, on all machines, with option C: after each MiniCluster is closed,
+# if direct memory is above 600 MiB the test calls System.gc() once and waits (CommonTestUtils.waitUtil)
+# until it is at most 300 MiB, for up to 10 s. Changes to the generic loop: the surefire execution is configurable (this test
 # must run in "integration-tests", -Xmx1536m, as in the nightly), runner image, container image
 # and checkout version are those of the release-1.20 nightly, every run keeps its probe samples
 # and GC log, Flink logs are kept for failed runs, and the artifacts are uploaded for every machine.
@@ -66,8 +67,8 @@ env:
   BEFORE_REPO: ''
   BEFORE_COUNT: 0
   # The code with the fix, the same way.
-  # FLINK-41248: same, with 16 MiB network memory per task manager
-  AFTER_COMMIT: 'a66f1866a4306283bb14547f488301814fcf9d66'
+  # FLINK-41248: same, 32 MiB network memory, plus option C (reclaim above 600 MiB)
+  AFTER_COMMIT: 'e80736544fc412d2d7167e26de121a1f0a5c0445'
   AFTER_REPO: ''
   AFTER_COUNT: 100
   # Surefire -Dtest syntax: 'Class#method', 'Class#m1+m2', 'ClassA,ClassB', 'Blob*Test'.
@@ -248,7 +249,7 @@ jobs:
             common="-Dfast -Pskip-webui-build -Dlog.dir=$run_dir/flink-logs $log4j"
             exit_code=0
             timeout --kill-after=1m "${RUN_TIMEOUT_MINUTES}m" \
-              runuser -u flink -- env JAVA_TOOL_OPTIONS="-Dexp.gcAfterCluster=true -XX:+HeapDumpOnOutOfMemoryError -Xlog:gc*:file=$run_dir/gc-%p.log:uptime,level,tags" IS_CI=true \
+              runuser -u flink -- env JAVA_TOOL_OPTIONS="-XX:+HeapDumpOnOutOfMemoryError -Xlog:gc*:file=$run_dir/gc-%p.log:uptime,level,tags" IS_CI=true \
                 bash -c "source ./tools/ci/maven-utils.sh && run_mvn $common $test_opts \$PROFILE -pl \$MODULE $goals" \
               || exit_code=$?
             case $exit_code in
