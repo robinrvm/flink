@@ -53,6 +53,7 @@ import org.apache.flink.configuration.StateRecoveryOptions;
 import org.apache.flink.configuration.TaskManagerOptions;
 import org.apache.flink.core.io.InputStatus;
 import org.apache.flink.core.io.SimpleVersionedSerializer;
+import org.apache.flink.core.testutils.CommonTestUtils;
 import org.apache.flink.runtime.shuffle.ShuffleServiceOptions;
 import org.apache.flink.runtime.state.FunctionInitializationContext;
 import org.apache.flink.runtime.state.FunctionSnapshotContext;
@@ -86,6 +87,8 @@ import javax.annotation.Nullable;
 
 import java.io.File;
 import java.io.IOException;
+import java.lang.management.BufferPoolMXBean;
+import java.lang.management.ManagementFactory;
 import java.nio.ByteBuffer;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -96,6 +99,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.TimeoutException;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
@@ -127,6 +131,11 @@ public abstract class UnalignedCheckpointTestBase extends TestLogger {
 
     private static final long HEADER = 0xABCDEAFCL << 32;
     private static final long HEADER_MASK = 0xFFFFFFFFL << 32;
+
+    /** Network buffers are direct memory that only a GC returns (FLINK-41248). */
+    private static final long DIRECT_MEMORY_HIGH_WATER_MARK = 600L << 20;
+
+    private static final long DIRECT_MEMORY_LOW_WATER_MARK = 300L << 20;
 
     @Rule public final TemporaryFolder temp = new TemporaryFolder();
 
@@ -209,6 +218,10 @@ public abstract class UnalignedCheckpointTestBase extends TestLogger {
         } finally {
             miniCluster.after();
             DirectMemoryProbe.event(probeCase + " cluster-closed");
+            if (getUsedDirectMemory() > DIRECT_MEMORY_HIGH_WATER_MARK) {
+                reclaimDirectMemory();
+                DirectMemoryProbe.event(probeCase + " reclaimed");
+            }
             // experiment knob (FLINK-41248 investigation): -Dexp.gcAfterCluster=true
             if (Boolean.getBoolean("exp.gcAfterCluster")) {
                 System.gc();
@@ -219,6 +232,27 @@ public abstract class UnalignedCheckpointTestBase extends TestLogger {
             return TestUtils.getMostRecentCompletedCheckpoint(checkpointDir);
         }
         return null;
+    }
+
+    private static void reclaimDirectMemory() throws InterruptedException {
+        // The GC only finds the closed TaskManagers' buffers; the JDK frees the memory just after.
+        System.gc();
+        try {
+            CommonTestUtils.waitUtil(
+                    () -> getUsedDirectMemory() <= DIRECT_MEMORY_LOW_WATER_MARK,
+                    Duration.ofSeconds(10),
+                    Duration.ofMillis(50),
+                    "Direct memory was not released");
+        } catch (TimeoutException e) {
+            LOG.warn("Direct memory still at {} bytes after GC.", getUsedDirectMemory());
+        }
+    }
+
+    private static long getUsedDirectMemory() {
+        return ManagementFactory.getPlatformMXBeans(BufferPoolMXBean.class).stream()
+                .filter(pool -> "direct".equals(pool.getName()))
+                .mapToLong(BufferPoolMXBean::getMemoryUsed)
+                .sum();
     }
 
     private StreamGraph getStreamGraph(UnalignedSettings settings, Configuration conf) {
@@ -804,7 +838,7 @@ public abstract class UnalignedCheckpointTestBase extends TestLogger {
             // 12mb was sufficient to run the tests, so 32mb should put us above the recommended
             // amount of buffers
             // experiment knob (FLINK-41248 investigation): -Dexp.networkMb=16
-            final int networkMb = Integer.getInteger("exp.networkMb", 12);
+            final int networkMb = Integer.getInteger("exp.networkMb", 32);
             conf.set(TaskManagerOptions.NETWORK_MEMORY_MIN, MemorySize.ofMebiBytes(networkMb));
             conf.set(TaskManagerOptions.NETWORK_MEMORY_MAX, MemorySize.ofMebiBytes(networkMb));
             conf.set(RpcOptions.ASK_TIMEOUT_DURATION, Duration.ofMinutes(1));
